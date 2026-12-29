@@ -4,12 +4,12 @@ module tb;
     `include "common.vh"
     reg [1:0] cfg_mode = 0; reg [2:0] cfg_target_id = 3; reg [7:0] cfg_price_thresh = 20;
     reg [1:0] word_idx = 0; reg [15:0] header = 0; reg double_err = 0;
-    wire spec_trigger, pending_trigger; wire [2:0] trig_instr_id; wire [7:0] trig_price;
+    wire hit, spec_trigger, pending_trigger; wire [2:0] trig_instr_id; wire [7:0] trig_price;
 
     trigger_engine dut (.clk_dsp(clk_dsp), .rst_n(rst_n), .cfg_mode(cfg_mode),
         .cfg_target_id(cfg_target_id), .cfg_price_thresh(cfg_price_thresh),
         .word_idx(word_idx), .header(header), .double_err(double_err),
-        .spec_trigger(spec_trigger), .pending_trigger(pending_trigger),
+        .hit(hit), .spec_trigger(spec_trigger), .pending_trigger(pending_trigger),
         .trig_instr_id(trig_instr_id), .trig_price(trig_price));
 
     // Send one packet's worth of word_idx and check both trigger outputs.
@@ -19,6 +19,7 @@ module tb;
         begin
             cfg_mode = mode; cfg_price_thresh = thresh; double_err = derr;
             header = {id, price, 5'b00000}; word_idx = 1;
+            #1 expect_eq({what, ": hit, in the same clock"}, hit, want_pending);
             @(negedge clk_dsp);
             expect_eq({what, ": spec_trigger"},    spec_trigger,    want_spec);
             expect_eq({what, ": pending_trigger"}, pending_trigger, want_pending);

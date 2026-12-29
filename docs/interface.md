@@ -10,7 +10,7 @@ All signals are 1.2 V CMOS.
 |---|---|---|
 | `clk_dsp` | RF (÷8 divider) | 62.5 MHz, the only clock in the DSP |
 | `rx_i[7:0]`, `rx_q[7:0]` | RF (deserializer) | 8 QPSK symbols per clock, hard-sliced |
-| `rx_valid` | RF | 1 when the front end is active. The brief gives it no source; tie it high until the RF side has a signal detector |
+| `rx_valid` | RF | 1 when the front end is active. The brief gives it no source; tie it high until the RF side has a signal detector. When it falls, chirp mode forgets its lock at once |
 | `rf_gain_ctrl[3:0]` | DSP | Static, set over SPI |
 | `rf_bias_trim[7:0]` | DSP | Static, set over SPI |
 | `rf_loopback_en` | DSP | Static, set over SPI |
@@ -27,7 +27,7 @@ The remaining `dsp_top` ports go to pads. `rst_n` comes from a pad.
 
 | Word | Bits | Content |
 |---|---|---|
-| 0 | `[15:0]` | Preamble `16'hEB90` |
+| 0 | `[15:0]` | Preamble `16'hEB90`, or a chirp word in chirp mode |
 | 1 | `[15:13]` | Instrument ID |
 | 1 | `[12:5]` | Price delta, two's complement |
 | 1 | `[4:0]` | Hamming bits: `{p8, p4, p2, p1, p0}` |
@@ -64,13 +64,42 @@ A header *hits* when `instr_id == cfg_target_id` and `price_delta >= cfg_price_t
 
 In mode `10` the CRC runs over the **corrected** Word 1. Over the raw word, every packet Hamming repairs would fail its CRC and be aborted.
 
+## Chirp mode
+
+Set `cfg_chirp` to 1 and `cfg_mode` to `10`. Word 0 then carries the trade, so the chip can fire one clock before the header is checked. Words 1 to 3 stay the same.
+
+**Word 0** is one of 16 chirp words: 8 instruments, each as "big move" or "not big". The sender decides what counts as big. Symbol `n` (0 is sent first) is turned by
+
+- `k*k` quarter turns, or `k*k - k` for a big move, where `k` is the number of 1 bits in `n`,
+- plus a half turn if `instr_id & n` has an odd number of 1 bits.
+
+Quarter turns 0, 1, 2, 3 are the bit pairs 00, 01, 11, 10. The finished word is XORed with `0x2BC6`. `vectors/chirp_words.hex` lists all 16. They differ from each other in at least 6 bits, and an instrument's two words differ in 10.
+
+**Idle time.** The sender repeats `cfg_preamble` (`EB90`) whenever it has nothing to send, always in whole words. It is at least 8 flips from every chirp word. The sender promises:
+
+- at least 80 idle words (1.3 µs) when the link starts. Learning the alignment and the rotation takes up to 34, and the rest leaves time for a second try on a noisy link,
+- at least one idle word every 15 packets.
+
+**Receiver.** With `d(a, b)` the number of bits that differ:
+
+| Output | When | Condition |
+|---|---|---|
+| `spec_trigger` | after Word 0 | `d(Word 0, target's big-move word) <= 2` |
+| `abort_cancel` | after Word 1 | it fired, but the repaired header is not a hit |
+| `commit_ok` | after Word 3 | the header hits and the CRC is good, whether or not it fired |
+| `abort_cancel` | after Word 3 | it fired, the header hits, the CRC is bad |
+
+A Word 0 with `d(Word 0, cfg_preamble) <= 4` is idle, not a packet. `trig_instr_id` is valid with `spec_trigger`; `trig_price` follows one clock later, with the header. Mode `01` never fires early, mode `11` does nothing.
+
+Any quarter-turn rotation of the constellation is found and undone. If the rotation or the alignment changes, or the signal disappears, the receiver drops its lock after 15 packets without an idle word and learns again.
+
 ## SPI registers
 
 One transfer is 16 bits while `spi_cs_n` is low, most significant bit first, sampled on the rising edge of `spi_sclk`: 1 write bit, 7 address bits, 8 data bits. For a read, the data comes back on `spi_miso` during the last 8 bits. Keep `spi_sclk` at 5 MHz or below.
 
 | Address | Contents | After reset |
 |---|---|---|
-| 0 | `cfg_mode` in bits 1:0 | 0 |
+| 0 | `cfg_chirp` in bit 2, `cfg_mode` in bits 1:0 | 0 |
 | 1 | `cfg_target_id` in bits 2:0 | 0 |
 | 2 | `cfg_price_thresh` | `0x7F` (+127) |
 | 3, 4 | `cfg_preamble`, high then low byte | `0xEB90` |
@@ -90,7 +119,7 @@ Timestamps count 16 ns clocks and wrap after about 1 ms. Stop the packets before
 
 | Item | Value |
 |---|---|
-| Size | 250 × 250 µm maximum |
+| Size | 270 × 270 µm |
 | Metals | Metal1–Metal5, including power straps. TopMetal1 and TopMetal2 belong to the RF side |
 | West edge | Everything from and to the RF side |
 | East edge | Trigger outputs |

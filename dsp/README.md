@@ -22,14 +22,18 @@ The top level is wired and every block has its ports, a list of steps and a test
 
 | | Block | What it teaches | Status |
 |---|---|---|---|
-| 0 | `debug_mux`, `latency_timer`, `reset_sync` | How finished blocks look | Done |
+| 0 | `debug_mux`, `latency_timer`, `reset_sync`, `chirp_word` | How finished blocks look | Done |
 | 1 | `hamming_dec` | Pure logic, no clock | To write |
 | 2 | `trigger_engine` | One decision, then registers | To write |
 | 3 | `crc16_checker` | A function and a running value | To write |
 | 4 | `sync_aligner` | A sequence of steps | To write |
 | 5 | `spi_regfile` | Signals from another clock | To write |
-| 6 | `dsp_top` | Passes by itself when 1 to 5 are right | Wired |
-| 7 | Layout | `make gds` ends with Antenna, LVS and DRC passed | |
+| 6 | `chirp_trigger` | Counting flips | To write |
+| 7 | `chirp_sync` | Learning from the signal | To write |
+| 8 | `dsp_top` | Passes by itself when 1 to 7 are right | Wired |
+| 9 | Layout | `make gds` ends with Antenna, LVS and DRC passed | |
+
+Blocks 1 to 5 make the original modes work, the baselines of the paper. Blocks 6 and 7 add chirp mode, its main claim ([definition](../docs/interface.md#chirp-mode)).
 
 Run `make check` before every push.
 
@@ -57,4 +61,6 @@ In a testbench of your own, connect `dsp_top` by port name (`.clk_dsp(clk_dsp)`)
 
 ## Room in the box
 
-A complete trial design, built from these shells and hardened with `make gds`, filled 76% of the 250 × 250 µm box with 260 registers. It met timing with 6.0 ns to spare at the slow corner. The 16-bit timestamps matter: with 32-bit ones an earlier trial filled 82%.
+A complete trial design with chirp mode, built from these shells and hardened with `make gds`, filled 79% of the 270 × 270 µm box with 278 registers. It met timing with 4.4 ns to spare at the slow corner, uses about 2.3 mW by the tool's estimate, and its gates pass the whole-chip test. Without chirp mode the same design filled 76% of 250 × 250 µm.
+
+The 16-bit timestamps matter: 32-bit ones added 6 points to the fill in an earlier trial.

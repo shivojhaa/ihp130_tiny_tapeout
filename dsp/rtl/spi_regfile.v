@@ -16,6 +16,7 @@ module spi_regfile (
     output wire        spi_miso,
 
     output reg  [1:0]  cfg_mode,
+    output reg         cfg_chirp,      // 1 = packets start with a chirp word
     output reg  [2:0]  cfg_target_id,
     output reg  [7:0]  cfg_price_thresh,
     output reg  [15:0] cfg_preamble,
@@ -49,6 +50,7 @@ module spi_regfile (
     always @(posedge clk_dsp or negedge rst_n) begin
         if (!rst_n) begin
             cfg_mode         <= 2'b00;
+            cfg_chirp        <= 1'b0;
             cfg_target_id    <= 3'd0;
             cfg_price_thresh <= 8'h7F;     // +127, the hardest price to reach
             cfg_preamble     <= 16'hEB90;

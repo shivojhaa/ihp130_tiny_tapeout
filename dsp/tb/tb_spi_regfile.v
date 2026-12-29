@@ -6,13 +6,13 @@ module tb;
     `include "spi_master.vh"
     wire [1:0] cfg_mode; wire [2:0] cfg_target_id; wire [7:0] cfg_price_thresh;
     wire [15:0] cfg_preamble; wire [3:0] rf_gain_ctrl; wire [7:0] rf_bias_trim;
-    wire rf_loopback_en;
+    wire rf_loopback_en, cfg_chirp;
     reg inc_packets = 0, inc_triggers = 0, inc_aborts = 0, inc_fixes = 0;
     integer n;
 
     spi_regfile dut (.clk_dsp(clk_dsp), .rst_n(rst_n), .spi_sclk(spi_sclk),
         .spi_cs_n(spi_cs_n), .spi_mosi(spi_mosi), .spi_miso(spi_miso),
-        .cfg_mode(cfg_mode), .cfg_target_id(cfg_target_id),
+        .cfg_mode(cfg_mode), .cfg_chirp(cfg_chirp), .cfg_target_id(cfg_target_id),
         .cfg_price_thresh(cfg_price_thresh), .cfg_preamble(cfg_preamble),
         .rf_gain_ctrl(rf_gain_ctrl), .rf_bias_trim(rf_bias_trim),
         .rf_loopback_en(rf_loopback_en), .inc_packets(inc_packets),
@@ -28,12 +28,17 @@ module tb;
 
         // Values straight after reset
         expect_eq("reset: cfg_mode", cfg_mode, 0);
+        expect_eq("reset: cfg_chirp", cfg_chirp, 0);
         expect_eq("reset: cfg_price_thresh", cfg_price_thresh, 8'h7F);
         expect_eq("reset: cfg_preamble", cfg_preamble, 16'hEB90);
         expect_eq("reset: RF controls", {rf_loopback_en, rf_gain_ctrl, rf_bias_trim}, 0);
 
         // Write every setting and look at the output ports
         spi_write(0, 8'h02); expect_eq("write cfg_mode", cfg_mode, 2);
+        expect_eq("cfg_mode leaves cfg_chirp off", cfg_chirp, 0);
+        spi_write(0, 8'h06); expect_eq("write cfg_chirp and cfg_mode", {cfg_chirp, cfg_mode}, 6);
+        read_is("cfg_chirp and cfg_mode", 0, 8'h06);
+        spi_write(0, 8'h02); expect_eq("clear cfg_chirp", cfg_chirp, 0);
         spi_write(1, 8'h05); expect_eq("write cfg_target_id", cfg_target_id, 5);
         spi_write(2, 8'h96); expect_eq("write cfg_price_thresh", cfg_price_thresh, 8'h96);
         spi_write(3, 8'hA5); spi_write(4, 8'hC3);

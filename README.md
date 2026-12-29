@@ -1,6 +1,6 @@
 # E-band trading link
 
-A radio receiver chip for trading data at 80–84 GHz, designed in IHP's open SG13G2 130 nm SiGe process. The radio delivers 1 Gb/s of QPSK. The digital half acts on a price as soon as its header arrives, then confirms or cancels when the checksum does.
+A radio receiver chip for trading data at 80–84 GHz, designed in IHP's open SG13G2 130 nm SiGe process. The radio delivers 1 Gb/s of QPSK. The digital half acts on a trade as soon as the packet's first word arrives, because that word is a chirp that names the instrument and says "big move". The header and the checksum then confirm or cancel.
 
 This is a design for a conference paper; no fabrication is planned.
 
@@ -9,7 +9,7 @@ This is a design for a conference paper; no fabrication is planned.
 | Folder | Owner | Contents |
 |---|---|---|
 | [`rf/`](rf/README.md) | shivojhaa | 80–84 GHz front end, slicers, deserializer |
-| [`dsp/`](dsp/README.md) | mono | `dsp_top` Verilog, tests, hardening |
+| [`dsp/`](dsp/README.md) | mono | `dsp_top` Verilog, tests, hardening. Your own experiments go in `dsp/practice/` |
 | [`vectors/`](vectors/README.md) | shivojhaa | Test packets and expected results |
 | [`chip/`](chip/README.md) | both, shivojhaa leads | Full-chip assembly |
 | [`paper/`](paper/README.md) | both, mono first author | The paper |
@@ -49,7 +49,7 @@ The container has Xschem, ngspice, Xyce, KLayout, openEMS, Palace, Icarus Verilo
 
 ## Working together
 
-- Work on a branch such as `rf/lna` or `dsp/spi`, then open a pull request into `main`. Use Git outside the container.
+- Work on a branch such as `rf/lna` or `dsp/hamming`, then open a pull request into `main`. Use Git outside the container.
 - Merge your own folder when you are ready. Changes to `docs/interface.md`, the `dsp_top` ports or the vector format need both of us.
 - Stay with container version `2026.12`. If we upgrade, we upgrade together.
 - This repo is public. Never commit IHP's ADS kit or anything else covered by an agreement.

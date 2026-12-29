@@ -14,9 +14,10 @@ module dsp_top (
     input  wire        rx_valid,        // 1 when radio front-end is active
 
     // Trading decision outputs (to chip output pads)
-    output wire        spec_trigger,    // Fires at Cycle 1 (fast speculative path)
+    output wire        spec_trigger,    // Fires at Cycle 1 (Cycle 0 in chirp mode)
     output wire        commit_ok,       // Fires at Cycle 3 if CRC-16 passes
-    output wire        abort_cancel,    // Fires at Cycle 3 if CRC-16 fails after trigger
+    output wire        abort_cancel,    // Cycle 3 if CRC-16 fails after trigger; Cycle 1
+                                        // in chirp mode if the header disagrees
     output wire [2:0]  trig_instr_id,   // Matched instrument ID
     output wire [7:0]  trig_price,      // Matched price delta (two's complement; a
                                         // `signed` port here breaks LibreLane's STA)
@@ -36,7 +37,7 @@ module dsp_top (
     output wire [15:0] dbg_data,
     output wire        dbg_valid
 );
-    // Everything below is wiring and is complete. The work is inside the blocks.
+    // Everything below joins the blocks and is complete. The work is inside them.
 
     // Reset: goes low at once, comes high in step with the clock.
     wire rst_sync_n;
@@ -57,12 +58,34 @@ module dsp_top (
     wire [2:0]  cfg_target_id;
     wire [7:0]  cfg_price_thresh;
     wire [15:0] cfg_preamble;
+    wire        cfg_chirp;
 
     // Signals between blocks
-    wire [15:0] aligned_word, fixed_word;
-    wire [1:0]  word_idx;
-    wire        sync_found, single_err, double_err, pending_trigger;
+    wire [15:0] pre_word, chirp_aligned, target_word, fixed_word;
+    wire [1:0]  pre_idx, chirp_idx;
+    wire        pre_found, chirp_found;
+    wire        single_err, double_err, header_hit, pending_trigger;
+    wire        header_trigger, chirp_fire, chirp_cancel, chirp_fired, crc_abort;
+    wire [2:0]  header_id;
     wire [15:0] ts_start, ts_spec, ts_commit;
+
+    // Chirp mode finds packets another way. Everything after this is shared.
+    wire [15:0] aligned_word = cfg_chirp ? chirp_aligned : pre_word;
+    wire [1:0]  word_idx     = cfg_chirp ? chirp_idx     : pre_idx;
+    wire        sync_found   = cfg_chirp ? chirp_found   : pre_found;
+
+    // Chirp mode fires on Word 0. The header can then only confirm or cancel.
+    // A chirp too damaged to fire can still commit, late but checked by the CRC.
+    // was_fired is saved at Word 2, so it cannot change while crc_abort does and
+    // put a glitch on the pin.
+    reg was_fired;
+    always @(posedge clk_dsp or negedge rst_sync_n) begin
+        if (!rst_sync_n)           was_fired <= 1'b0;
+        else if (word_idx == 2'd2) was_fired <= chirp_fired;
+    end
+    assign spec_trigger  = cfg_chirp ? chirp_fire : header_trigger;
+    assign abort_cancel  = cfg_chirp ? (chirp_cancel || (crc_abort && was_fired)) : crc_abort;
+    assign trig_instr_id = cfg_chirp ? cfg_target_id : header_id;
 
     // Mode 2 replaces the header with the Hamming-corrected one. The trigger
     // and the CRC must both see the same version.
@@ -75,9 +98,41 @@ module dsp_top (
         .rx_word      (rx_word),
         .rx_valid     (rx_valid),
         .cfg_preamble (cfg_preamble),
-        .aligned_word (aligned_word),
-        .word_idx     (word_idx),
-        .sync_found   (sync_found)
+        .aligned_word (pre_word),
+        .word_idx     (pre_idx),
+        .sync_found   (pre_found)
+    );
+
+    chirp_sync u_chirp_sync (
+        .clk_dsp      (clk_dsp),
+        .rst_n        (rst_sync_n),
+        .rx_word      (rx_word),
+        .rx_valid     (rx_valid && cfg_chirp),
+        .cfg_preamble (cfg_preamble),
+        .aligned_word (chirp_aligned),
+        .word_idx     (chirp_idx),
+        .packet_start (chirp_found),
+        .locked       ()
+    );
+
+    chirp_word u_chirp_word (
+        .instr_id (cfg_target_id),
+        .big      (1'b1),
+        .word     (target_word)
+    );
+
+    chirp_trigger u_chirp_trigger (
+        .clk_dsp      (clk_dsp),
+        .rst_n        (rst_sync_n),
+        .cfg_mode     (cfg_mode),
+        .target_word  (target_word),
+        .aligned_word (chirp_aligned),
+        .packet_start (chirp_found),
+        .word_idx     (chirp_idx),
+        .header_hit   (header_hit),
+        .fire         (chirp_fire),
+        .cancel       (chirp_cancel),
+        .fired        (chirp_fired)
     );
 
     hamming_dec u_hamming_dec (
@@ -96,9 +151,10 @@ module dsp_top (
         .word_idx         (word_idx),
         .header           (word),
         .double_err       (double_err),
-        .spec_trigger     (spec_trigger),
+        .hit              (header_hit),
+        .spec_trigger     (header_trigger),
         .pending_trigger  (pending_trigger),
-        .trig_instr_id    (trig_instr_id),
+        .trig_instr_id    (header_id),
         .trig_price       (trig_price)
     );
 
@@ -110,7 +166,7 @@ module dsp_top (
         .word            (word),
         .pending_trigger (pending_trigger),
         .commit_ok       (commit_ok),
-        .abort_cancel    (abort_cancel)
+        .abort_cancel    (crc_abort)
     );
 
     latency_timer u_latency_timer (
@@ -132,6 +188,7 @@ module dsp_top (
         .spi_mosi         (spi_mosi),
         .spi_miso         (spi_miso),
         .cfg_mode         (cfg_mode),
+        .cfg_chirp        (cfg_chirp),
         .cfg_target_id    (cfg_target_id),
         .cfg_price_thresh (cfg_price_thresh),
         .cfg_preamble     (cfg_preamble),
