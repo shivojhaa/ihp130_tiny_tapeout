@@ -64,6 +64,28 @@ A header *hits* when `instr_id == cfg_target_id` and `price_delta >= cfg_price_t
 
 In mode `10` the CRC runs over the **corrected** Word 1. Over the raw word, every packet Hamming repairs would fail its CRC and be aborted.
 
+## SPI registers
+
+One transfer is 16 bits while `spi_cs_n` is low, most significant bit first, sampled on the rising edge of `spi_sclk`: 1 write bit, 7 address bits, 8 data bits. For a read, the data comes back on `spi_miso` during the last 8 bits. Keep `spi_sclk` at 5 MHz or below.
+
+| Address | Contents | After reset |
+|---|---|---|
+| 0 | `cfg_mode` in bits 1:0 | 0 |
+| 1 | `cfg_target_id` in bits 2:0 | 0 |
+| 2 | `cfg_price_thresh` | `0x7F` (+127) |
+| 3, 4 | `cfg_preamble`, high then low byte | `0xEB90` |
+| 5 | `rf_loopback_en` in bit 4, `rf_gain_ctrl` in bits 3:0 | 0 |
+| 6 | `rf_bias_trim` | 0 |
+| 8, 9 | `cnt_packets`, high then low byte, read-only | 0 |
+| 10, 11 | `cnt_triggers` (counts `spec_trigger`), read-only | 0 |
+| 12, 13 | `cnt_aborts`, read-only | 0 |
+| 14, 15 | `cnt_hamming_fixes` (mode `10` only), read-only | 0 |
+| 16, 17 | `ts_start`, read-only | 0 |
+| 18, 19 | `ts_spec`, read-only | 0 |
+| 20, 21 | `ts_commit`, read-only | 0 |
+
+Timestamps count 16 ns clocks and wrap after about 1 ms. Stop the packets before reading a counter or timestamp: the two bytes are read separately and could change in between.
+
 ## Layout
 
 | Item | Value |

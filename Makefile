@@ -1,11 +1,24 @@
 # Run inside the tool container (see README.md).
 
-.PHONY: check vectors rf-check gds
+.PHONY: check test vectors rf-check gds
+
+# In the order they are easiest to write
+BLOCKS = debug_mux latency_timer hamming_dec trigger_engine crc16_checker sync_aligner spi_regfile dsp_top
 
 check: ## Test vectors are current and the RTL compiles
 	python3 vectors/gen_packets.py --check
 	iverilog -g2001 -Wall -t null -s dsp_top dsp/rtl/*.v
 	@echo "rtl: OK"
+
+test: $(BLOCKS:%=build/%.vvp) ## Run every DSP test
+	@for b in $(BLOCKS); do vvp build/$$b.vvp | grep -E '^(PASS|FAIL)'; done
+
+test-%: build/%.vvp ## Run one test and show its details, e.g. make test-hamming_dec
+	@vvp $< | grep -v '^VCD\|finish called'
+
+build/%.vvp: dsp/tb/tb_%.v dsp/tb/*.vh dsp/rtl/*.v
+	@mkdir -p build
+	iverilog -g2005 -Wall -Wno-timescale -I dsp/tb -s tb -o $@ $< dsp/rtl/*.v
 
 vectors: ## Regenerate vectors/*.hex
 	python3 vectors/gen_packets.py

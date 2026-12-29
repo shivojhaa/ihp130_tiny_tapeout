@@ -40,10 +40,10 @@ Both of us use the same container, so tools and PDK are the same version. You ne
 
    ```bash
    cd /foss/designs
-   make check rf-check
+   make check test rf-check
    ```
 
-   You should see `vectors: OK`, `rtl: OK` and an f_T near 338 GHz.
+   You should see `vectors: OK`, `rtl: OK`, a PASS or FAIL line for each DSP block, and an f_T near 338 GHz. Blocks that are not written yet say FAIL.
 
 The container has Xschem, ngspice, Xyce, KLayout, openEMS, Palace, Icarus Verilog, Verilator, GTKWave and LibreLane, with the IHP PDK already selected. ADS is the one tool it lacks.
 

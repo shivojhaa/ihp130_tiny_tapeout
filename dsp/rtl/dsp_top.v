@@ -36,8 +36,122 @@ module dsp_top (
     output wire [15:0] dbg_data,
     output wire        dbg_valid
 );
-    // Internal bit packing: interleave {rx_i[7], rx_q[7], ..., rx_i[0], rx_q[0]}
-    // into a 16-bit symbol stream, then connect:
-    //   1. spi_regfile    2. sync_aligner   3. hamming_dec
-    //   4. trigger_engine 5. crc16_checker  6. latency_timer & debug_mux
+    // Everything below is wiring and is complete. The work is inside the blocks.
+
+    // Reset: goes low at once, comes high in step with the clock.
+    wire rst_sync_n;
+    reset_sync u_reset_sync (
+        .clk_dsp    (clk_dsp),
+        .rst_n      (rst_n),
+        .rst_sync_n (rst_sync_n)
+    );
+
+    // Pack 8 I bits and 8 Q bits into one 16-bit word. Bit 15 is the oldest.
+    wire [15:0] rx_word = {rx_i[7], rx_q[7], rx_i[6], rx_q[6],
+                           rx_i[5], rx_q[5], rx_i[4], rx_q[4],
+                           rx_i[3], rx_q[3], rx_i[2], rx_q[2],
+                           rx_i[1], rx_q[1], rx_i[0], rx_q[0]};
+
+    // Settings from SPI
+    wire [1:0]  cfg_mode;
+    wire [2:0]  cfg_target_id;
+    wire [7:0]  cfg_price_thresh;
+    wire [15:0] cfg_preamble;
+
+    // Signals between blocks
+    wire [15:0] aligned_word, fixed_word;
+    wire [1:0]  word_idx;
+    wire        sync_found, single_err, double_err, pending_trigger;
+    wire [15:0] ts_start, ts_spec, ts_commit;
+
+    // Mode 2 replaces the header with the Hamming-corrected one. The trigger
+    // and the CRC must both see the same version.
+    wire        use_fixed = (cfg_mode == 2'b10) && (word_idx == 2'd1);
+    wire [15:0] word      = use_fixed ? fixed_word : aligned_word;
+
+    sync_aligner u_sync_aligner (
+        .clk_dsp      (clk_dsp),
+        .rst_n        (rst_sync_n),
+        .rx_word      (rx_word),
+        .rx_valid     (rx_valid),
+        .cfg_preamble (cfg_preamble),
+        .aligned_word (aligned_word),
+        .word_idx     (word_idx),
+        .sync_found   (sync_found)
+    );
+
+    hamming_dec u_hamming_dec (
+        .word_in    (aligned_word),
+        .word_out   (fixed_word),
+        .single_err (single_err),
+        .double_err (double_err)
+    );
+
+    trigger_engine u_trigger_engine (
+        .clk_dsp          (clk_dsp),
+        .rst_n            (rst_sync_n),
+        .cfg_mode         (cfg_mode),
+        .cfg_target_id    (cfg_target_id),
+        .cfg_price_thresh (cfg_price_thresh),
+        .word_idx         (word_idx),
+        .header           (word),
+        .double_err       (double_err),
+        .spec_trigger     (spec_trigger),
+        .pending_trigger  (pending_trigger),
+        .trig_instr_id    (trig_instr_id),
+        .trig_price       (trig_price)
+    );
+
+    crc16_checker u_crc16_checker (
+        .clk_dsp         (clk_dsp),
+        .rst_n           (rst_sync_n),
+        .cfg_mode        (cfg_mode),
+        .word_idx        (word_idx),
+        .word            (word),
+        .pending_trigger (pending_trigger),
+        .commit_ok       (commit_ok),
+        .abort_cancel    (abort_cancel)
+    );
+
+    latency_timer u_latency_timer (
+        .clk_dsp      (clk_dsp),
+        .rst_n        (rst_sync_n),
+        .sync_found   (sync_found),
+        .spec_trigger (spec_trigger),
+        .commit_ok    (commit_ok),
+        .ts_start     (ts_start),
+        .ts_spec      (ts_spec),
+        .ts_commit    (ts_commit)
+    );
+
+    spi_regfile u_spi_regfile (
+        .clk_dsp          (clk_dsp),
+        .rst_n            (rst_sync_n),
+        .spi_sclk         (spi_sclk),
+        .spi_cs_n         (spi_cs_n),
+        .spi_mosi         (spi_mosi),
+        .spi_miso         (spi_miso),
+        .cfg_mode         (cfg_mode),
+        .cfg_target_id    (cfg_target_id),
+        .cfg_price_thresh (cfg_price_thresh),
+        .cfg_preamble     (cfg_preamble),
+        .rf_gain_ctrl     (rf_gain_ctrl),
+        .rf_bias_trim     (rf_bias_trim),
+        .rf_loopback_en   (rf_loopback_en),
+        .inc_packets      (sync_found),
+        .inc_triggers     (spec_trigger),
+        .inc_aborts       (abort_cancel),
+        .inc_fixes        (use_fixed && single_err),
+        .ts_start         (ts_start),
+        .ts_spec          (ts_spec),
+        .ts_commit        (ts_commit)
+    );
+
+    debug_mux u_debug_mux (
+        .cfg_mode  (cfg_mode),
+        .rx_word   (rx_word),
+        .rx_valid  (rx_valid),
+        .dbg_data  (dbg_data),
+        .dbg_valid (dbg_valid)
+    );
 endmodule

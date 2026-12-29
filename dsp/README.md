@@ -4,23 +4,34 @@ Owner: mono. `dsp_top`: 16 bits in per 62.5 MHz clock, a trading decision out.
 
 Start with [`docs/interface.md`](../docs/interface.md). It defines every bit of the packet and what each mode must output.
 
+```bash
+make test                # one PASS or FAIL line per block
+make test-hamming_dec    # one block, with the first failures explained
+```
+
+The top level is wired and every block has its ports, a list of steps and a test. A block that is not written yet says FAIL.
+
 | Folder | Contents |
 |---|---|
-| `rtl/` | `dsp_top.v` and one file per module |
-| `tb/` | Testbenches |
+| `rtl/` | `dsp_top.v` and one file per block |
+| `tb/` | One test per block, plus `tb_dsp_top.v` for the whole chip |
 | `pnr/` | LibreLane settings |
 | `release/` | The hardened block, written by `make gds` |
 
-## Steps
+## Blocks, in the order to write them
 
-| Step | Write | Done when |
-|---|---|---|
-| 1 | `spi_regfile.v`, `debug_mux.v` | A value written over SPI reads back, and mode `11` copies the input to `dbg_data` |
-| 2 | `sync_aligner.v`, `trigger_engine.v` | Mode 0 `spec_trigger` matches `sample_expected.hex` for shifts 0, 1, 3 and 7 |
-| 3 | `hamming_dec.v`, `crc16_checker.v`, `latency_timer.v` | All three modes match for all four shifts |
-| 4 | Nothing new | `make gds` ends with Antenna, LVS and DRC passed, and the gate-level netlist passes the same tests |
+| | Block | What it teaches | Status |
+|---|---|---|---|
+| 0 | `debug_mux`, `latency_timer`, `reset_sync` | How finished blocks look | Done |
+| 1 | `hamming_dec` | Pure logic, no clock | To write |
+| 2 | `trigger_engine` | One decision, then registers | To write |
+| 3 | `crc16_checker` | A function and a running value | To write |
+| 4 | `sync_aligner` | A sequence of steps | To write |
+| 5 | `spi_regfile` | Signals from another clock | To write |
+| 6 | `dsp_top` | Passes by itself when 1 to 5 are right | Wired |
+| 7 | Layout | `make gds` ends with Antenna, LVS and DRC passed | |
 
-Run `make check` before every push. It compiles everything in `rtl/`.
+Run `make check` before every push.
 
 ## Where to depart from the brief
 
@@ -29,38 +40,21 @@ Run `make check` before every push. It compiles everything in `rtl/`.
 - **`trig_price`.** The port is no longer declared `signed`, because LibreLane's timing step rejects it. Inside, compare with `$signed()`.
 - **Hardening.** Use `make gds`. The `ihp-sg13g2-librelane-template` repo in the brief builds a whole chip with pads.
 
-## Feeding the vectors into a testbench
+## Looking at waveforms
 
-```verilog
-reg [15:0] mem [0:83];
-integer n, s;
-
-initial begin
-    for (n = 0; n < 84; n = n + 1) mem[n] = 16'h0000;
-    $readmemh("vectors/sample_packets.hex", mem);
-    // ... release reset, set cfg_mode over SPI ...
-    for (n = 0; n < 84; n = n + 1) begin
-        @(negedge clk_dsp);
-        for (s = 0; s < 8; s = s + 1) begin
-            rx_i[s] = mem[n][2*s+1];
-            rx_q[s] = mem[n][2*s];
-        end
-    end
-end
-```
-
-Run the simulation from the top folder of the repo, so the path resolves. Icarus warns that the file has fewer words than the array; that is expected.
+Every test writes `build/<block>.vcd`. Open it with `gtkwave build/sync_aligner.vcd`. `hamming_dec` is the exception: it runs 280,000 cases, so its failures print the input word instead.
 
 ## Testing the hardened netlist
 
-After `make gds`, compile the same testbench against the gates instead of `rtl/`:
+After `make gds`, run the whole-chip test against the gates instead of `rtl/`:
 
 ```bash
-iverilog -g2005 -o build/gl.vvp dsp/tb/<your_testbench>.v dsp/release/dsp_top_gl.v $PDKPATH/libs.ref/sg13g2_stdcell/verilog/*.v
+iverilog -g2005 -I dsp/tb -s tb -o build/gl.vvp dsp/tb/tb_dsp_top.v dsp/release/dsp_top_gl.v $PDKPATH/libs.ref/sg13g2_stdcell/verilog/*.v
+vvp build/gl.vvp
 ```
 
-Connect `dsp_top` by port name (`.clk_dsp(clk_dsp)`), never by position: the hardened netlist lists its ports in a different order.
+In a testbench of your own, connect `dsp_top` by port name (`.clk_dsp(clk_dsp)`), never by position: the hardened netlist lists its ports in a different order.
 
 ## Room in the box
 
-A throwaway design with all six modules and 32-bit timestamps filled 82% of the 250 × 250 µm box and met timing with 5.5 ns to spare at the slow corner. Use 32-bit timestamps. 64-bit ones probably will not fit.
+A complete trial design, built from these shells and hardened with `make gds`, filled 76% of the 250 × 250 µm box with 260 registers. It met timing with 6.0 ns to spare at the slow corner. The 16-bit timestamps matter: with 32-bit ones an earlier trial filled 82%.

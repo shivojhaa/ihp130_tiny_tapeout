@@ -52,4 +52,8 @@ The brief leaves these open or gets them wrong. Each is easy to change now and h
 | CRC uses the corrected Word 1 in mode `10` | Otherwise every repaired packet is aborted |
 | Trigger is `>=`, signed; mode `01` never raises `abort_cancel` | The brief is ambiguous on both |
 | Power straps on Metal4/Metal5 | The PDK default puts them on the top metals |
+| Three 16-bit timestamps: start, trigger, commit | With the brief's single `ts_event`, `commit_ok` overwrites the trigger time. Three 16-bit ones also take fewer registers than two 32-bit ones |
+| SPI transfer format and addresses | The brief names the registers but no format. See `interface.md` |
+| `reset_sync` block added | Reset comes from a pad and must be released in step with the clock |
+| Blocks are written simplest first, SPI last | The brief starts with SPI, which is the hardest one for a first block |
 | `dsp_top` is hardened with plain LibreLane | The brief's `ihp-sg13g2-librelane-template` builds a whole chip with a pad ring. Use it for `chip/` |
