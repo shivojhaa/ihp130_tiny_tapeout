@@ -1,0 +1,47 @@
+* npn13G2 common-emitter S-parameters at one bias point
+* Prints Ic, fT, fmax and the available gain at 82 GHz, and writes npn13g2.s2p.
+* Schematic-level model only: no layout parasitics, so real gain will be lower.
+* Run from the repo root, inside the tool container: make rf-check
+.lib cornerHBT.lib hbt_typ
+.param nx=4 vbe=0.90 vce=1.2
+
+Vbb  vb  0  dc {vbe}
+Lb   vb  b  1
+Cb   in  b  1
+Vcc  vc  0  dc {vce}
+Lc   vc  c  1
+Cc   c   out 1
+V1   in  0  dc 0 ac 1 portnum 1 z0 50
+V2   out 0  dc 0 ac 0 portnum 2 z0 50
+XQ1  c b 0 0 npn13G2 Nx={nx}
+
+.control
+op
+let ic_mA = -i(vcc)*1e3
+print ic_mA
+
+sp lin 400 1g 400g
+
+* fT from |h21| and fmax from Mason's U, both extrapolated from 40 GHz at 20 dB/decade
+let h21 = Y_2_1/Y_1_1
+let g_term = 4*(real(Y_1_1)*real(Y_2_2) - real(Y_1_2)*real(Y_2_1))
+let u_gain = abs(Y_2_1 - Y_1_2)^2/g_term
+let fT_GHz = abs(h21[39])*40
+let fmax_GHz = sqrt(abs(u_gain[39]))*40
+
+* Available gain at 82 GHz: MAG if the device is unconditionally stable, else MSG
+let delta = S_1_1*S_2_2 - S_1_2*S_2_1
+let k = (1 - abs(S_1_1)^2 - abs(S_2_2)^2 + abs(delta)^2)/(2*abs(S_1_2*S_2_1))
+let msg = abs(S_2_1)/abs(S_1_2)
+let k82 = real(k[81])
+let gain82 = abs(msg[81])
+if k82 > 1
+  let gain82 = gain82*(k82 - sqrt(k82^2 - 1))
+end
+let gain82_dB = 10*log10(gain82)
+print fT_GHz fmax_GHz k82 gain82_dB
+
+let Rbase = 50
+wrs2p npn13g2.s2p
+.endc
+.end

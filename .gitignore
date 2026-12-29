@@ -1,0 +1,31 @@
+# Simulation output
+*.raw
+*.vcd
+*.fst
+*.vvp
+*.log
+simulations/
+sim_build/
+__pycache__/
+build/
+
+# EM solver scratch (keep the .sNp results, not the run folders)
+em_run/
+postpro/
+
+# ADS datasets
+*.ds
+*_wrk/data/
+
+# LibreLane runs (finished blocks are copied to dsp/release/)
+runs/
+
+# PDKs never go in this repo. The ADS kit from IHP is not open source.
+/pdk/
+IHP-Open-PDK/
+.ciel/
+
+.DS_Store
+
+# Written by make rf-check
+/rf/testbench/*.s2p

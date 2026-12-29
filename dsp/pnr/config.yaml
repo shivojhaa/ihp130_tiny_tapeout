@@ -1,0 +1,18 @@
+# LibreLane config: hardens dsp_top into a macro for the chip assembly.
+# Run from the repo root, inside the tool container: make gds
+
+DESIGN_NAME: dsp_top
+VERILOG_FILES: dir::../rtl/*.v
+CLOCK_PORT: clk_dsp
+CLOCK_PERIOD: 16  # ns, 62.5 MHz
+
+# Bounding box agreed with the RF side (docs/interface.md)
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 250, 250]  # um
+IO_PIN_ORDER_CFG: dir::pins.cfg
+
+# Everything stays on Metal1-Metal5: the PDK default puts the power straps on
+# TopMetal1/TopMetal2, which the RF side needs for inductors and lines.
+RT_MAX_LAYER: Metal5
+PDN_VERTICAL_LAYER: Metal4
+PDN_HORIZONTAL_LAYER: Metal5
