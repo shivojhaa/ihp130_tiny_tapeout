@@ -1,6 +1,6 @@
 # Run inside the tool container (see README.md).
 
-.PHONY: check test vectors rf-check gds
+.PHONY: check test vectors rf-check ads-check gds
 
 # In the order they are easiest to write
 BLOCKS = debug_mux latency_timer hamming_dec trigger_engine crc16_checker sync_aligner spi_regfile chirp_word chirp_trigger chirp_sync dsp_top
@@ -25,6 +25,12 @@ vectors: ## Regenerate vectors/*.hex
 
 rf-check: ## npn13G2 S-parameters: proves ngspice and the PDK models work
 	cd rf/testbench && ngspice -b npn13g2_sparam.spice
+
+ads-check: ## Verilog-A transistors for ADS: reference numbers, then compare with IHP's models
+	mkdir -p build
+	openvaf-r rf/ads/npn13G2.va -o build/npn13G2.osdi
+	cd rf/ads && ngspice -b reference.spice
+	python3 rf/ads/check.py
 
 gds: ## Harden dsp_top and copy the hand-off files to dsp/release/
 	librelane --manual-pdk --pdk ihp-sg13g2 --save-views-to build/dsp dsp/pnr/config.yaml

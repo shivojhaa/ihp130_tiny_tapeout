@@ -52,7 +52,7 @@ Finished hand-offs for chip assembly go in `rf/release/`.
 
 Commit setups and final S-parameters, not raw simulator output; `.gitignore` already skips that.
 
-**ADS.** The open PDK has no ADS kit. IHP supplies one separately under its own terms, so never commit any part of it: this repo is public. Export the netlist or `.sNp` as well, so the work can be read without ADS.
+**ADS.** The open PDK has no ADS kit. [`ads/`](ads/README.md) has its npn transistors as Verilog-A files that ADS can load, with steps and numbers to check against. IHP supplies a full kit separately under its own terms, so never commit any part of it: this repo is public. Export the netlist or `.sNp` as well, so the work can be read without ADS.
 
 ## First simulation
 
@@ -66,7 +66,7 @@ This runs an npn13G2 (4 emitters, V_CE 1.2 V) and writes `rf/testbench/npn13g2.s
 |---|---|---|---|
 | 6.4 mA | 338 GHz | 445 GHz | 13 dB (MSG; the device is not unconditionally stable) |
 
-This is the bare transistor model with no layout parasitics, so a real stage gets less. Change `vbe` and `nx` at the top of the file to look for a bias point.
+This is the bare transistor model with no layout parasitics, so a real stage gets less. For noise figure, temperature or baseband work use the model in [`ads/`](ads/README.md#where-ngspice-is-wrong) instead: ngspice 47 has errors in its own. Change `vbe` and `nx` at the top of the file to look for a bias point.
 
 ## What mono needs from you
 

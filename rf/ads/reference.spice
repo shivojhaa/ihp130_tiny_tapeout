@@ -1,0 +1,58 @@
+* npn13G2 from the Verilog-A file, common emitter: the numbers to expect in ADS
+* Prints Ic, fT, fmax, gain and noise figure at 82 GHz, and writes the two
+* files in reference/. Run from the repo root: make ads-check
+* Also shows how to use the model in ngspice: pre_osdi, .model, then N...
+.model hbt npn13G2 Nx=4
+.options temp=27
+
+Vbb  vb  0  dc 0.90
+Lb   vb  b  1m
+Cb   in  b  1u
+Vcc  vc  0  dc 1.2
+Lc   vc  c  1m
+Cc   c   out 1u
+V1   in  0  dc 0 ac 1 portnum 1 z0 50
+V2   out 0  dc 0 ac 0 portnum 2 z0 50
+N1   c b 0 0 hbt
+
+.control
+pre_osdi ../../build/npn13G2.osdi
+op
+let ic_mA = -i(vcc)*1e3
+let ib_uA = -i(vbb)*1e6
+print ic_mA ib_uA
+
+sp lin 400 1g 400g 1
+
+* fT from |h21| and fmax from Mason's U, both extrapolated from 40 GHz at 20 dB/decade
+let h21 = Y_2_1/Y_1_1
+let g_term = 4*(real(Y_1_1)*real(Y_2_2) - real(Y_1_2)*real(Y_2_1))
+let u_gain = abs(Y_2_1 - Y_1_2)^2/g_term
+let fT_GHz = abs(h21[39])*40
+let fmax_GHz = sqrt(abs(u_gain[39]))*40
+
+* Available gain at 82 GHz: MAG if the device is unconditionally stable, else MSG
+let delta = S_1_1*S_2_2 - S_1_2*S_2_1
+let k = (1 - abs(S_1_1)^2 - abs(S_2_2)^2 + abs(delta)^2)/(2*abs(S_1_2*S_2_1))
+let msg = abs(S_2_1)/abs(S_1_2)
+let k82 = real(k[81])
+let gain82 = abs(msg[81])
+if k82 > 1
+  let gain82 = gain82*(k82 - sqrt(k82^2 - 1))
+end
+let gain82_dB = 10*log10(gain82)
+let NFmin82_dB = real(NFmin[81])
+let NF82_dB = real(NF[81])
+print fT_GHz fmax_GHz k82 gain82_dB NFmin82_dB NF82_dB
+let Rbase = 50
+wrs2p reference/npn13g2_nx4.s2p
+
+set wr_singlescale
+set wr_vecnames
+dc Vbb 0.70 0.96 0.02
+let vbe = v(vb)
+let ic = -i(vcc)
+let ib = -i(vbb)
+wrdata reference/npn13g2_nx4_dc.txt vbe ic ib
+.endc
+.end

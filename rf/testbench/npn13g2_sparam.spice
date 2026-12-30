@@ -6,11 +6,11 @@
 .param nx=4 vbe=0.90 vce=1.2
 
 Vbb  vb  0  dc {vbe}
-Lb   vb  b  1
-Cb   in  b  1
+Lb   vb  b  1m
+Cb   in  b  1u
 Vcc  vc  0  dc {vce}
-Lc   vc  c  1
-Cc   c   out 1
+Lc   vc  c  1m
+Cc   c   out 1u
 V1   in  0  dc 0 ac 1 portnum 1 z0 50
 V2   out 0  dc 0 ac 0 portnum 2 z0 50
 XQ1  c b 0 0 npn13G2 Nx={nx}
